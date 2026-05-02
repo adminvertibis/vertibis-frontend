@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(grep -E \"\\\\.\\(tsx?|jsx?|css|json\\)$\")",
+      "Bash(npx tsc *)"
+    ]
+  }
+}
