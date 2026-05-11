@@ -38,6 +38,7 @@ export default function RegisterPage() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState("")
   const [success, setSuccess] = useState("")
+  const [submittedEmail, setSubmittedEmail] = useState("")
 
   const checks = useMemo(() => passwordChecks(form.password), [form.password])
   const passwordValid = Object.values(checks).every(Boolean)
@@ -77,8 +78,8 @@ export default function RegisterPage() {
         return
       }
 
-      setSuccess("Registration submitted. Please log in after your partner account is approved.")
-      setTimeout(() => router.push("/login"), 1800)
+      setSubmittedEmail(form.email)
+      setSuccess("Registration submitted for approval. We have emailed your details to the Vertibis team and will notify you once your partner account is approved.")
     } catch (error) {
       setError(error instanceof ApiError ? error.message : "Registration failed. Try again.")
     } finally {
@@ -95,6 +96,25 @@ export default function RegisterPage() {
       <div className="login-box" style={{ maxWidth: "560px" }}>
         <h1 className="login-title">VERTIBIS</h1>
         <p className="login-subtitle">Create Partner Account</p>
+
+        {success ? (
+          <div style={{ marginTop: "28px" }}>
+            <div style={{ background: "#dcfce7", border: "1px solid #86efac", borderRadius: "6px", color: "#166534", padding: "16px", marginBottom: "16px" }}>
+              <div style={{ fontSize: "15px", fontWeight: 700, marginBottom: "6px" }}>Registration received</div>
+              <div style={{ fontSize: "13px", lineHeight: 1.6 }}>{success}</div>
+            </div>
+            <div className="card" style={{ marginBottom: "16px" }}>
+              <div className="card-title">What happens next?</div>
+              <div className="card-desc" style={{ lineHeight: 1.7 }}>
+                Your account is pending approval. Once approved, an email will be sent to {submittedEmail || "your registered email"} and you can log in from the partner dashboard.
+              </div>
+            </div>
+            <Link href="/login" className="btn btn-primary" style={{ display: "block", textAlign: "center", textDecoration: "none" }}>
+              Go to Login
+            </Link>
+          </div>
+        ) : (
+          <>
 
         <form onSubmit={handleRegister} style={{ marginTop: "28px" }}>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
@@ -163,6 +183,8 @@ export default function RegisterPage() {
         <p className="form-hint" style={{ textAlign: "center", marginTop: "16px" }}>
           Already have an account? <Link href="/login" style={{ color: "#0066cc", fontWeight: 600 }}>Login</Link>
         </p>
+          </>
+        )}
       </div>
     </div>
   )
