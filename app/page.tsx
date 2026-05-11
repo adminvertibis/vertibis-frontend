@@ -2,18 +2,17 @@
 
 import { useRouter } from "next/navigation"
 import { useEffect, useState } from "react"
+import { isPartnerSession } from "@/lib/api"
 
 export default function Home() {
   const router = useRouter()
   const [isLoading, setIsLoading] = useState(true)
 
   useEffect(() => {
-    const token = localStorage.getItem("token")
-
-    if (!token) {
-      router.push("/login")
-    } else {
+    if (isPartnerSession()) {
       router.push("/dashboard")
+    } else {
+      router.push("/login")
     }
 
     setIsLoading(false)

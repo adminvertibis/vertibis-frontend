@@ -1,168 +1,182 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useMemo, useState } from "react"
+import { apiClient, clientId, clientName, clientScore, Client } from "@/lib/api"
 
-const CLIENTS = [
-  { id: 1, name: "Sharma Textiles Pvt Ltd", type: "Manufacturing", score: 82, gst: "27AABCS1234A1Z5", lastUpdated: "28 Apr 2026", status: "Active", consent: "Signed", trend: "+4" },
-  { id: 2, name: "Mehta Electronics", type: "Trading", score: 67, gst: "07AABCM5678B2Z1", lastUpdated: "25 Apr 2026", status: "Active", consent: "Signed", trend: "-2" },
-  { id: 3, name: "Patel Foods & Beverages", type: "FMCG", score: 91, gst: "24AABCP9012C3Z8", lastUpdated: "30 Apr 2026", status: "Active", consent: "Signed", trend: "+6" },
-  { id: 4, name: "Gupta Construction Co.", type: "Construction", score: 43, gst: "09AABCG3456D4Z2", lastUpdated: "20 Apr 2026", status: "At Risk", consent: "Signed", trend: "-8" },
-  { id: 5, name: "Reddy IT Solutions", type: "Services", score: 78, gst: "36AABCR7890E5Z6", lastUpdated: "27 Apr 2026", status: "Active", consent: "Pending", trend: "+1" },
-  { id: 6, name: "Singh Logistics Ltd", type: "Logistics", score: 55, gst: "03AABCS2345F6Z9", lastUpdated: "22 Apr 2026", status: "Needs Review", consent: "Signed", trend: "-3" },
-  { id: 7, name: "Kapoor Pharma Distributors", type: "Pharma", score: 88, gst: "08AABCK6789G7Z3", lastUpdated: "29 Apr 2026", status: "Active", consent: "Signed", trend: "+2" },
-  { id: 8, name: "Joshi Auto Parts", type: "Auto Ancillary", score: 36, gst: "27AABCJ1234H8Z7", lastUpdated: "15 Apr 2026", status: "At Risk", consent: "Expired", trend: "-12" },
-]
-
-function scoreColor(score: number) {
+function scoreClass(score: number) {
   if (score >= 75) return "success"
-  if (score >= 55) return "warning"
+  if (score >= 50) return "warning"
   return "alert"
 }
 
-function statusBadge(status: string) {
-  if (status === "Active") return "badge-green"
-  if (status === "Needs Review") return "badge-yellow"
-  return "badge-red"
+function statusFor(score: number) {
+  if (score >= 75) return "Healthy"
+  if (score >= 50) return "Needs Review"
+  if (score > 0) return "At Risk"
+  return "No Score"
 }
 
 export default function PortfolioPage() {
+  const [clients, setClients] = useState<Client[]>([])
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState("")
   const [search, setSearch] = useState("")
   const [filter, setFilter] = useState("All")
+  const [showCreate, setShowCreate] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [form, setForm] = useState({ name: "", email: "", phone: "", gstin: "", industry: "" })
 
-  const filtered = CLIENTS.filter(c => {
-    const matchSearch = c.name.toLowerCase().includes(search.toLowerCase()) ||
-      c.type.toLowerCase().includes(search.toLowerCase())
-    const matchFilter = filter === "All" ||
-      (filter === "At Risk" && c.score < 55) ||
-      (filter === "Healthy" && c.score >= 75) ||
-      (filter === "Needs Review" && c.score >= 55 && c.score < 75)
-    return matchSearch && matchFilter
-  })
+  const loadClients = async () => {
+    setLoading(true)
+    setError("")
+    try {
+      setClients(await apiClient.getClientsWithLatestScores())
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "Unable to load clients.")
+    } finally {
+      setLoading(false)
+    }
+  }
 
-  const avgScore = Math.round(CLIENTS.reduce((s, c) => s + c.score, 0) / CLIENTS.length)
-  const atRisk = CLIENTS.filter(c => c.score < 55).length
-  const healthy = CLIENTS.filter(c => c.score >= 75).length
-  const pendingConsent = CLIENTS.filter(c => c.consent !== "Signed").length
+  useEffect(() => {
+    loadClients()
+  }, [])
+
+  const filtered = useMemo(() => {
+    return clients.filter(client => {
+      const score = clientScore(client)
+      const text = [clientName(client), client.industry, client.business_type, client.gstin, client.gst_number].join(" ").toLowerCase()
+      const matchesSearch = text.includes(search.toLowerCase())
+      const matchesFilter = filter === "All" || statusFor(score) === filter
+      return matchesSearch && matchesFilter
+    })
+  }, [clients, filter, search])
+
+  const scores = clients.map(clientScore).filter(score => score > 0)
+  const avgScore = scores.length ? Math.round(scores.reduce((sum, score) => sum + score, 0) / scores.length) : 0
+  const atRisk = clients.filter(client => statusFor(clientScore(client)) === "At Risk").length
+  const noScore = clients.filter(client => clientScore(client) === 0).length
+
+  const createClient = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setSaving(true)
+    setError("")
+    try {
+      await apiClient.createClient({
+        name: form.name,
+        client_name: form.name,
+        email: form.email,
+        phone: form.phone,
+        gstin: form.gstin,
+        industry: form.industry,
+      })
+      setForm({ name: "", email: "", phone: "", gstin: "", industry: "" })
+      setShowCreate(false)
+      await loadClients()
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "Unable to create client.")
+    } finally {
+      setSaving(false)
+    }
+  }
 
   return (
     <>
-      <div style={{ marginBottom: "20px" }}>
-        <h2 style={{ fontSize: "18px", fontWeight: 700, color: "#1a1a1a", marginBottom: "4px" }}>Client Portfolio</h2>
-        <p style={{ fontSize: "13px", color: "#666" }}>Manage and monitor all your MSME clients</p>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "20px" }}>
+        <div>
+          <h2 style={{ fontSize: "18px", fontWeight: 700, color: "#1a1a1a", marginBottom: "4px" }}>Client Portfolio</h2>
+          <p style={{ fontSize: "13px", color: "#666" }}>Partner-scoped MSME clients from the backend</p>
+        </div>
+        <button className="btn btn-primary" onClick={() => setShowCreate(value => !value)}>+ Add Client</button>
       </div>
 
-      <div className="metrics-grid grid-4" style={{ marginBottom: "20px" }}>
+      {error && <div className="card" style={{ color: "#991b1b", borderColor: "#fecaca", background: "#fee2e2" }}>{error}</div>}
+
+      <div className="metrics-grid grid-4">
         <div className="metric-card">
           <div className="metric-label">Total Clients</div>
-          <div className="metric-value">{CLIENTS.length}</div>
-          <div className="metric-delta">+2 this month</div>
+          <div className="metric-value">{clients.length}</div>
+          <div className="metric-delta">visible to this partner</div>
         </div>
         <div className="metric-card">
           <div className="metric-label">Avg Health Score</div>
-          <div className={`metric-value ${avgScore >= 75 ? "success" : avgScore >= 55 ? "warning" : "alert"}`}>{avgScore}</div>
-          <div className="metric-delta">out of 100</div>
+          <div className={`metric-value ${scoreClass(avgScore)}`}>{avgScore || "-"}</div>
+          <div className="metric-delta">computed from scored clients</div>
         </div>
         <div className="metric-card">
           <div className="metric-label">At Risk</div>
           <div className="metric-value alert">{atRisk}</div>
-          <div className="metric-delta">need immediate attention</div>
+          <div className="metric-delta">score below 50</div>
         </div>
         <div className="metric-card">
-          <div className="metric-label">Consent Pending</div>
-          <div className="metric-value warning">{pendingConsent}</div>
-          <div className="metric-delta">require follow-up</div>
+          <div className="metric-label">No Score Yet</div>
+          <div className="metric-value warning">{noScore}</div>
+          <div className="metric-delta">upload data to score</div>
         </div>
       </div>
 
+      {showCreate && (
+        <form className="card" onSubmit={createClient}>
+          <div className="card-title">Create Client</div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(5, 1fr)", gap: "10px" }}>
+            <input className="form-input" placeholder="Business name" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} required />
+            <input className="form-input" type="email" placeholder="Email" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} />
+            <input className="form-input" placeholder="Phone" value={form.phone} onChange={e => setForm({ ...form, phone: e.target.value })} />
+            <input className="form-input" placeholder="GSTIN" value={form.gstin} onChange={e => setForm({ ...form, gstin: e.target.value.toUpperCase() })} />
+            <input className="form-input" placeholder="Industry" value={form.industry} onChange={e => setForm({ ...form, industry: e.target.value })} />
+          </div>
+          <div style={{ display: "flex", justifyContent: "flex-end", gap: "8px", marginTop: "12px" }}>
+            <button type="button" className="btn" onClick={() => setShowCreate(false)}>Cancel</button>
+            <button className="btn btn-primary" disabled={saving}>{saving ? "Saving..." : "Save Client"}</button>
+          </div>
+        </form>
+      )}
+
       <div className="table-card">
         <div className="table-header">
-          <div className="table-title">All Clients ({filtered.length})</div>
+          <div className="table-title">{loading ? "Loading clients..." : `All Clients (${filtered.length})`}</div>
           <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
-            <input
-              type="text"
-              placeholder="Search clients..."
-              value={search}
-              onChange={e => setSearch(e.target.value)}
-              className="form-input"
-              style={{ width: "180px", padding: "6px 10px", fontSize: "12px" }}
-            />
-            {["All", "Healthy", "Needs Review", "At Risk"].map(f => (
-              <button
-                key={f}
-                onClick={() => setFilter(f)}
-                className="btn"
-                style={{
-                  fontSize: "11px",
-                  padding: "5px 10px",
-                  background: filter === f ? "#0066cc" : "white",
-                  color: filter === f ? "white" : "#555",
-                  borderColor: filter === f ? "#0066cc" : "#d0d7e8",
-                }}
-              >
-                {f}
-              </button>
+            <input className="form-input" style={{ width: "200px", padding: "6px 10px" }} placeholder="Search clients..." value={search} onChange={e => setSearch(e.target.value)} />
+            {["All", "Healthy", "Needs Review", "At Risk", "No Score"].map(item => (
+              <button key={item} className="btn" onClick={() => setFilter(item)} style={{ fontSize: "11px", padding: "5px 10px", background: filter === item ? "#0066cc" : "white", color: filter === item ? "white" : "#555" }}>{item}</button>
             ))}
           </div>
         </div>
-        <table>
-          <thead>
-            <tr>
-              <th>Client Name</th>
-              <th>Type</th>
-              <th>Health Score</th>
-              <th>Trend</th>
-              <th>GST Number</th>
-              <th>Consent</th>
-              <th>Last Updated</th>
-              <th>Status</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {filtered.map(client => (
-              <tr key={client.id}>
-                <td style={{ fontWeight: 600, color: "#1a1a1a" }}>{client.name}</td>
-                <td>{client.type}</td>
-                <td>
-                  <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                    <div style={{
-                      width: "40px", height: "6px", borderRadius: "3px",
-                      background: "#e3e6f0", overflow: "hidden"
-                    }}>
-                      <div style={{
-                        width: `${client.score}%`, height: "100%",
-                        background: client.score >= 75 ? "#10b981" : client.score >= 55 ? "#f59e0b" : "#ef4444",
-                        borderRadius: "3px"
-                      }} />
-                    </div>
-                    <span className={`metric-value ${scoreColor(client.score)}`} style={{ fontSize: "14px", marginBottom: 0 }}>
-                      {client.score}
-                    </span>
-                  </div>
-                </td>
-                <td>
-                  <span style={{ color: client.trend.startsWith("+") ? "#10b981" : "#ef4444", fontWeight: 600, fontSize: "12px" }}>
-                    {client.trend.startsWith("+") ? "▲" : "▼"} {client.trend.replace("-", "")}
-                  </span>
-                </td>
-                <td style={{ fontFamily: "monospace", fontSize: "12px" }}>{client.gst}</td>
-                <td>
-                  <span className={`badge ${client.consent === "Signed" ? "badge-green" : client.consent === "Pending" ? "badge-yellow" : "badge-red"}`}>
-                    {client.consent}
-                  </span>
-                </td>
-                <td style={{ color: "#888", fontSize: "12px" }}>{client.lastUpdated}</td>
-                <td><span className={`badge ${statusBadge(client.status)}`}>{client.status}</span></td>
-                <td>
-                  <div style={{ display: "flex", gap: "6px" }}>
-                    <button className="btn" style={{ fontSize: "11px", padding: "4px 8px" }}>View</button>
-                    <button className="btn" style={{ fontSize: "11px", padding: "4px 8px", color: "#0066cc", borderColor: "#0066cc" }}>Report</button>
-                  </div>
-                </td>
+
+        {!loading && filtered.length === 0 ? (
+          <div style={{ padding: "16px", fontSize: "13px", color: "#666" }}>No clients found. Add a client or adjust filters.</div>
+        ) : (
+          <table>
+            <thead>
+              <tr>
+                <th>Client Name</th>
+                <th>Industry</th>
+                <th>Health Score</th>
+                <th>GSTIN</th>
+                <th>Consent</th>
+                <th>Last Updated</th>
+                <th>Status</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {filtered.map(client => {
+                const score = clientScore(client)
+                const status = statusFor(score)
+                return (
+                  <tr key={clientId(client) || clientName(client)}>
+                    <td style={{ fontWeight: 600, color: "#1a1a1a" }}>{clientName(client)}</td>
+                    <td>{String(client.industry ?? client.business_type ?? "-")}</td>
+                    <td><span className={`metric-value ${scoreClass(score)}`} style={{ fontSize: "14px" }}>{score || "-"}</span></td>
+                    <td style={{ fontFamily: "monospace", fontSize: "12px" }}>{String(client.gstin ?? client.gst_number ?? "-")}</td>
+                    <td><span className={`badge ${client.consent_status === "signed" || client.consent_status === "Signed" ? "badge-green" : "badge-yellow"}`}>{String(client.consent_status ?? "Pending")}</span></td>
+                    <td style={{ fontSize: "12px", color: "#888" }}>{String(client.updated_at ?? client.last_updated ?? client.created_at ?? "-")}</td>
+                    <td><span className={`badge ${status === "Healthy" ? "badge-green" : status === "At Risk" ? "badge-red" : "badge-yellow"}`}>{status}</span></td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        )}
       </div>
     </>
   )

@@ -1,6 +1,7 @@
 "use client"
 
 import { useState } from "react"
+import { getStoredUser } from "@/lib/api"
 
 const TEMPLATES = [
   {
@@ -80,6 +81,8 @@ const TEMPLATES = [
 export default function PitchPage() {
   const [preview, setPreview] = useState<number | null>(null)
   const [copied, setCopied] = useState<number | null>(null)
+  const user = getStoredUser()
+  const firmName = String(user?.firm_name ?? user?.firmName ?? user?.name ?? "")
 
   const handleCopyLink = (id: number) => {
     setCopied(id)
@@ -138,11 +141,11 @@ export default function PitchPage() {
               <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
                 <div>
                   <label className="form-label">Client Name</label>
-                  <input className="form-input" placeholder="e.g. Sharma Textiles Pvt Ltd" />
+                  <input className="form-input" placeholder="Client business name" />
                 </div>
                 <div>
                   <label className="form-label">CA / Firm Name</label>
-                  <input className="form-input" defaultValue="R. Sharma & Associates" />
+                  <input className="form-input" defaultValue={firmName} />
                 </div>
                 <div>
                   <label className="form-label">Meeting Date</label>
