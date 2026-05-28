@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import { useRouter } from "next/navigation"
+import Image from "next/image"
 import Link from "next/link"
 import { ApiError, apiClient } from "@/lib/api"
 
@@ -29,12 +30,41 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="login-container">
-      <div className="login-box">
-        <h1 className="login-title">VERTIBIS</h1>
-        <p className="login-subtitle">CA Partner Dashboard</p>
+    <div className="partner-login">
+      <div className="partner-login-shell">
+        <section className="partner-login-brand">
+          <div className="partner-login-logo-wrap">
+            <Image src="/vertibis-logo.png" alt="Vertibis Technologies Pvt Ltd" width={190} height={190} priority />
+          </div>
+          <div>
+            <span className="partner-login-eyebrow">Partner Practice Dashboard</span>
+            <h1>MSME health signals for modern advisory firms.</h1>
+            <p>Track consent, GST-linked ingestion, report generation, and revenue opportunities from one focused workspace.</p>
+          </div>
+          <div className="partner-login-proof">
+            <div>
+              <strong>Risk</strong>
+              <span>Early warning queue</span>
+            </div>
+            <div>
+              <strong>Revenue</strong>
+              <span>Advisory revenue feed</span>
+            </div>
+            <div>
+              <strong>Consent</strong>
+              <span>Partner-scoped workflow</span>
+            </div>
+          </div>
+        </section>
 
-        <form onSubmit={handleLogin} style={{ marginTop: "32px" }}>
+        <section className="partner-login-card">
+          <div className="partner-login-card-head">
+            <span>Welcome back</span>
+            <h2>Sign in to Vertibis</h2>
+            <p>Access your partner command center.</p>
+          </div>
+
+        <form onSubmit={handleLogin}>
           <div className="form-group">
             <label className="form-label">Email</label>
             <input
@@ -70,19 +100,17 @@ export default function LoginPage() {
           <button
             type="submit"
             disabled={loading}
-            className="btn btn-primary"
-            style={{ width: "100%", marginTop: "8px", opacity: loading ? 0.7 : 1 }}
+            className="partner-login-submit"
+            style={{ opacity: loading ? 0.7 : 1 }}
           >
-            {loading ? "Logging in..." : "Login"}
+            {loading ? "Signing in..." : "Sign in"}
           </button>
         </form>
 
-        <p className="form-hint" style={{ textAlign: "center", marginTop: "16px" }}>
-          Partner access only. Your session is scoped by your backend token.
+        <p className="partner-login-register">
+          New partner? <Link href="/register">Create an account</Link>
         </p>
-        <p className="form-hint" style={{ textAlign: "center", marginTop: "10px" }}>
-          New partner? <Link href="/register" style={{ color: "#0066cc", fontWeight: 600 }}>Create an account</Link>
-        </p>
+        </section>
       </div>
     </div>
   )

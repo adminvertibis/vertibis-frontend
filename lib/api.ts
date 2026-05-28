@@ -20,6 +20,7 @@ export type Client = {
   phone?: string
   gstin?: string
   gst_number?: string
+  gst_username?: string
   industry?: string
   business_type?: string
   status?: string
@@ -52,12 +53,29 @@ export type GSTFetchResponse = {
   status?: string
   message?: string
   request_id?: string
+  batch_id?: string
   gstin?: string
   period_from?: string
   period_to?: string
+  periods?: string[]
+  return_types?: string[]
   fetched_at?: string
+  records_fetched?: number
+  total_api_calls?: number
+  successful_calls?: number
+  failed_calls?: number
+  estimated_cost?: number
+  period_results?: Array<Record<string, unknown>>
   client?: Client
   [key: string]: unknown
+}
+
+export type GSTAuthResponse = {
+  status?: string
+  message?: string
+  gstin?: string
+  username?: string
+  session_id?: string
 }
 
 export type Report = {
@@ -435,6 +453,20 @@ export const apiClient = {
 
   fetchClientGstData(id: string | number, payload: Record<string, unknown>) {
     return apiRequest<GSTFetchResponse>(`/api/v1/clients/${id}/gst/fetch`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    })
+  },
+
+  requestClientGstOtp(id: string | number, payload: Record<string, unknown>) {
+    return apiRequest<GSTAuthResponse>(`/api/v1/clients/${id}/gst/request-otp`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    })
+  },
+
+  generateClientGstAuthToken(id: string | number, payload: Record<string, unknown>) {
+    return apiRequest<GSTAuthResponse>(`/api/v1/clients/${id}/gst/auth-token`, {
       method: "POST",
       body: JSON.stringify(payload),
     })

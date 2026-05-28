@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react"
 import { useRouter, usePathname } from "next/navigation"
-import { clearSession, getStoredUser, isPartnerSession, User } from "@/lib/api"
+import { apiClient, clearSession, getStoredUser, isPartnerSession, User } from "@/lib/api"
+import { buildActionInsights, formatCurrency } from "@/lib/insights"
 
 export default function DashboardLayout({
   children,
@@ -13,6 +14,9 @@ export default function DashboardLayout({
   const pathname = usePathname()
   const [isAuthChecked, setIsAuthChecked] = useState(false)
   const [user, setUser] = useState<User | null>(null)
+  const [moneyOnTable, setMoneyOnTable] = useState(0)
+  const [urgentCount, setUrgentCount] = useState(0)
+  const [credits, setCredits] = useState<number | null>(null)
 
   useEffect(() => {
     if (!isPartnerSession()) {
@@ -23,6 +27,20 @@ export default function DashboardLayout({
 
     setUser(getStoredUser())
     setIsAuthChecked(true)
+
+    Promise.all([
+      apiClient.getDashboardStats(),
+      apiClient.getClientsWithLatestScores(),
+      apiClient.getReports(),
+    ]).then(([stats, clients, reports]) => {
+      const insights = buildActionInsights(clients, reports)
+      setMoneyOnTable(insights.reduce((sum, item) => sum + item.value, 0))
+      setUrgentCount(insights.filter(item => item.priority === "critical").length)
+      setCredits(Number(stats.credits_remaining ?? 0))
+    }).catch(() => {
+      setMoneyOnTable(0)
+      setUrgentCount(0)
+    })
   }, [router])
 
   if (!isAuthChecked) {
@@ -52,78 +70,95 @@ export default function DashboardLayout({
   }
 
   return (
-    <>
-      <div className="header">
-        <div className="header-left">
-          <div className="logo">VERTIBIS</div>
-          <div className="header-title">{firmName}</div>
+    <div className="partner-shell">
+      <div className="revenue-banner">
+        <div className="revenue-banner-left">
+          <span className="revenue-pill">Revenue Alert</span>
+          <span>Total portfolio opportunity visible today: <strong>{formatCurrency(moneyOnTable)}</strong></span>
         </div>
-        <div className="header-right">
-          <button className="btn" onClick={() => handleNavClick("reports")}>Generate Report</button>
-          <button className="btn btn-primary" onClick={() => handleNavClick("portfolio")}>+ Add Client</button>
-          <button className="btn" onClick={handleLogout}>Logout</button>
-          <div className="avatar">{initials}</div>
-        </div>
+        <button className="revenue-banner-button" onClick={() => handleNavClick("opportunities")}>View Revenue Actions</button>
       </div>
 
       <div className="wrapper">
         <div className="sidebar">
-          <div className="sidebar-section">
-            <div className="sidebar-label">Dashboard</div>
-            <button className={`nav-item ${activePage === "dashboard" ? "active" : ""}`} onClick={() => handleNavClick("dashboard")}>
-              Dashboard
-            </button>
+          <div>
+            <div className="sidebar-brand">
+              <div className="sidebar-mark">V</div>
+              <div>
+                <div className="sidebar-brand-title">VERTIBIS</div>
+                <div className="sidebar-brand-subtitle">Partner Co-Pilot</div>
+              </div>
+            </div>
+
+            <div className="sidebar-section">
+              <div className="sidebar-label">Action OS</div>
+              <button className={`nav-item ${activePage === "dashboard" ? "active" : ""}`} onClick={() => handleNavClick("dashboard")}>
+                <span>Live Action Center</span>
+                {urgentCount > 0 && <span className="nav-badge">{urgentCount}</span>}
+              </button>
+              <button className={`nav-item ${activePage === "portfolio" ? "active" : ""}`} onClick={() => handleNavClick("portfolio")}>
+                Client Triage
+              </button>
+              <button className={`nav-item ${activePage === "reports" ? "active" : ""}`} onClick={() => handleNavClick("reports")}>
+                Ingestion & Reports
+              </button>
+              <button className={`nav-item ${activePage === "consent" ? "active" : ""}`} onClick={() => handleNavClick("consent")}>
+                Consent Control
+              </button>
+            </div>
+
+            <div className="sidebar-section">
+              <div className="sidebar-label">Growth</div>
+              <button className={`nav-item ${activePage === "opportunities" ? "active" : ""}`} onClick={() => handleNavClick("opportunities")}>
+                Pitch & Income Lab
+              </button>
+              <button className={`nav-item ${activePage === "pitch" ? "active" : ""}`} onClick={() => handleNavClick("pitch")}>
+                Pitch Tools
+              </button>
+              <button className={`nav-item ${activePage === "ca-growth-studio" ? "active" : ""}`} onClick={() => handleNavClick("ca-growth-studio")}>
+                CA Growth Studio
+              </button>
+              <button className={`nav-item ${activePage === "credits" ? "active" : ""}`} onClick={() => handleNavClick("credits")}>
+                Credit Inventory
+              </button>
+              <button className={`nav-item ${activePage === "referrals" ? "active" : ""}`} onClick={() => handleNavClick("referrals")}>
+                Referrals
+              </button>
+            </div>
+
+            <div className="sidebar-section">
+              <div className="sidebar-label">Controls</div>
+              <button className={`nav-item ${activePage === "analytics" ? "active" : ""}`} onClick={() => handleNavClick("analytics")}>
+                Analytics
+              </button>
+              <button className={`nav-item ${activePage === "privacy" ? "active" : ""}`} onClick={() => handleNavClick("privacy")}>
+                Privacy & Compliance
+              </button>
+              <button className={`nav-item ${activePage === "profile" ? "active" : ""}`} onClick={() => handleNavClick("profile")}>
+                Firm Profile
+              </button>
+            </div>
           </div>
 
-          <div className="sidebar-section">
-            <div className="sidebar-label">Clients</div>
-            <button className={`nav-item ${activePage === "portfolio" ? "active" : ""}`} onClick={() => handleNavClick("portfolio")}>
-              Client Portfolio
-            </button>
-            <button className={`nav-item ${activePage === "consent" ? "active" : ""}`} onClick={() => handleNavClick("consent")}>
-              Consent Tracker
-            </button>
-            <button className={`nav-item ${activePage === "analytics" ? "active" : ""}`} onClick={() => handleNavClick("analytics")}>
-              Analytics
-            </button>
-          </div>
-
-          <div className="sidebar-section">
-            <div className="sidebar-label">Generate</div>
-            <button className={`nav-item ${activePage === "reports" ? "active" : ""}`} onClick={() => handleNavClick("reports")}>
-              Generate Reports
-            </button>
-          </div>
-
-          <div className="sidebar-section">
-            <div className="sidebar-label">Grow</div>
-            <button className={`nav-item ${activePage === "opportunities" ? "active" : ""}`} onClick={() => handleNavClick("opportunities")}>
-              Income Opportunities
-            </button>
-            <button className={`nav-item ${activePage === "credits" ? "active" : ""}`} onClick={() => handleNavClick("credits")}>
-              Report Credits
-            </button>
-            <button className={`nav-item ${activePage === "pitch" ? "active" : ""}`} onClick={() => handleNavClick("pitch")}>
-              Pitch Tools
-            </button>
-            <button className={`nav-item ${activePage === "referrals" ? "active" : ""}`} onClick={() => handleNavClick("referrals")}>
-              Referrals
-            </button>
-          </div>
-
-          <div className="sidebar-section">
-            <div className="sidebar-label">Account</div>
-            <button className={`nav-item ${activePage === "profile" ? "active" : ""}`} onClick={() => handleNavClick("profile")}>
-              Firm Profile
-            </button>
-            <button className={`nav-item ${activePage === "privacy" ? "active" : ""}`} onClick={() => handleNavClick("privacy")}>
-              Privacy & Compliance
-            </button>
+          <div className="sidebar-footer">
+            <div className="sidebar-firm">
+              <div className="avatar">{initials}</div>
+              <div>
+                <div className="sidebar-firm-name">{firmName}</div>
+                <div className="sidebar-firm-meta">Partner workspace</div>
+              </div>
+            </div>
+            <div className="credit-mini">
+              <span>Credits</span>
+              <strong>{credits ?? "-"}</strong>
+            </div>
+            <button className="sidebar-action" onClick={() => handleNavClick("reports")}>Generate Report</button>
+            <button className="sidebar-logout" onClick={handleLogout}>Logout</button>
           </div>
         </div>
 
         <div className="main">{children}</div>
       </div>
-    </>
+    </div>
   )
 }

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react"
 import { apiClient, clientId, clientName, clientScore, Client } from "@/lib/api"
+import { consentSigned, triageClients } from "@/lib/insights"
 
 function scoreClass(score: number) {
   if (score >= 75) return "success"
@@ -23,7 +24,11 @@ export default function PortfolioPage() {
   const [search, setSearch] = useState("")
   const [filter, setFilter] = useState("All")
   const [showCreate, setShowCreate] = useState(false)
+  const [showBulk, setShowBulk] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [bulkSaving, setBulkSaving] = useState(false)
+  const [bulkText, setBulkText] = useState("")
+  const [recentImported, setRecentImported] = useState<Client[]>([])
   const [form, setForm] = useState({ name: "", email: "", phone: "", gstin: "", industry: "" })
 
   const loadClients = async () => {
@@ -56,6 +61,7 @@ export default function PortfolioPage() {
   const avgScore = scores.length ? Math.round(scores.reduce((sum, score) => sum + score, 0) / scores.length) : 0
   const atRisk = clients.filter(client => statusFor(clientScore(client)) === "At Risk").length
   const noScore = clients.filter(client => clientScore(client) === 0).length
+  const triage = triageClients(clients)
 
   const createClient = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -64,7 +70,7 @@ export default function PortfolioPage() {
     try {
       await apiClient.createClient({
         name: form.name,
-        client_name: form.name,
+        business_name: form.name,
         email: form.email,
         phone: form.phone,
         gstin: form.gstin,
@@ -80,14 +86,74 @@ export default function PortfolioPage() {
     }
   }
 
+  const parseBulkRows = () => {
+    return bulkText
+      .split(/\r?\n/)
+      .map(row => row.trim())
+      .filter(Boolean)
+      .map(row => {
+        const [name, phone, email, gstin, industry] = row.split(",").map(item => item.trim())
+        return { name, business_name: name, phone, email, gstin: gstin?.toUpperCase(), industry: industry || "trading" }
+      })
+      .filter(row => row.name)
+  }
+
+  const bulkCreateClients = async (e: React.FormEvent) => {
+    e.preventDefault()
+    const rows = parseBulkRows()
+    if (rows.length === 0) {
+      setError("Paste at least one client row: name, phone, email, GSTIN, industry")
+      return
+    }
+
+    setBulkSaving(true)
+    setError("")
+    try {
+      const result = await apiClient.bulkCreateClients(rows)
+      const created = result.created || []
+      setRecentImported(created)
+      setBulkText("")
+      await loadClients()
+      if (result.failed?.length) {
+        setError(`${created.length} clients imported. ${result.failed.length} row(s) failed.`)
+      }
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "Unable to import clients.")
+    } finally {
+      setBulkSaving(false)
+    }
+  }
+
+  const requestWhatsAppConsent = async (client: Client) => {
+    const id = clientId(client)
+    if (!id) return
+    setError("")
+    try {
+      const response = await apiClient.requestClientConsent(id)
+      setClients(prev => prev.map(item => clientId(item) === id ? { ...item, ...response.client } : item))
+      setRecentImported(prev => prev.map(item => clientId(item) === id ? { ...item, ...response.client } : item))
+      if (response.whatsapp_url) {
+        window.open(response.whatsapp_url, "_blank", "noopener,noreferrer")
+      } else if (response.whatsapp_message) {
+        await navigator.clipboard.writeText(response.whatsapp_message)
+        setError("WhatsApp link could not be created because phone is missing. Consent message copied.")
+      }
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "Unable to create WhatsApp consent request.")
+    }
+  }
+
   return (
     <>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "20px" }}>
         <div>
-          <h2 style={{ fontSize: "18px", fontWeight: 700, color: "#1a1a1a", marginBottom: "4px" }}>Client Portfolio</h2>
-          <p style={{ fontSize: "13px", color: "#666" }}>Partner-scoped MSME clients from the backend</p>
+          <h2 style={{ fontSize: "20px", fontWeight: 800, color: "#f8fafc", marginBottom: "4px" }}>Client Triage Matrix</h2>
+          <p style={{ fontSize: "13px", color: "#94a3b8" }}>Red, yellow, and green operating queues from partner-scoped backend clients</p>
         </div>
-        <button className="btn btn-primary" onClick={() => setShowCreate(value => !value)}>+ Add Client</button>
+        <div style={{ display: "flex", gap: "8px" }}>
+          <button className="btn" onClick={() => setShowBulk(value => !value)}>Bulk Import</button>
+          <button className="btn btn-primary" onClick={() => setShowCreate(value => !value)}>+ Add Client</button>
+        </div>
       </div>
 
       {error && <div className="card" style={{ color: "#991b1b", borderColor: "#fecaca", background: "#fee2e2" }}>{error}</div>}
@@ -115,6 +181,39 @@ export default function PortfolioPage() {
         </div>
       </div>
 
+      <div className="triage-grid">
+        <div className="triage-zone red">
+          <div className="triage-zone-head"><span>Red Zone</span><strong>{triage.red.length}</strong></div>
+          <p>Immediate action: low health score, active advisory risk, or default probability.</p>
+          {triage.red.slice(0, 4).map(client => (
+            <div key={clientId(client)} className="zone-client">
+              <span>{clientName(client)}</span>
+              <strong>{clientScore(client)}</strong>
+            </div>
+          ))}
+        </div>
+        <div className="triage-zone yellow">
+          <div className="triage-zone-head"><span>Yellow Zone</span><strong>{triage.yellow.length}</strong></div>
+          <p>Optimization queue: consent pending, no score, or moderate score with advisory scope.</p>
+          {triage.yellow.slice(0, 4).map(client => (
+            <div key={clientId(client)} className="zone-client">
+              <span>{clientName(client)}</span>
+              <strong>{clientScore(client) || "Open"}</strong>
+            </div>
+          ))}
+        </div>
+        <div className="triage-zone green">
+          <div className="triage-zone-head"><span>Green Zone</span><strong>{triage.green.length}</strong></div>
+          <p>Healthy clients ready for annual review, lending, or growth conversations.</p>
+          {triage.green.slice(0, 4).map(client => (
+            <div key={clientId(client)} className="zone-client">
+              <span>{clientName(client)}</span>
+              <strong>{clientScore(client)}</strong>
+            </div>
+          ))}
+        </div>
+      </div>
+
       {showCreate && (
         <form className="card" onSubmit={createClient}>
           <div className="card-title">Create Client</div>
@@ -130,6 +229,45 @@ export default function PortfolioPage() {
             <button className="btn btn-primary" disabled={saving}>{saving ? "Saving..." : "Save Client"}</button>
           </div>
         </form>
+      )}
+
+      {showBulk && (
+        <form className="card" onSubmit={bulkCreateClients}>
+          <div className="card-title">Bulk Import Clients</div>
+          <p className="card-desc" style={{ marginBottom: "10px" }}>Paste one client per line in this order: Business name, Phone, Email, GSTIN, Industry</p>
+          <textarea
+            className="form-input"
+            rows={7}
+            placeholder={"ABC Traders, 9876543210, owner@abc.com, 27ABCDE1234F1Z5, trading\nXYZ Services, 9988776655, xyz@gmail.com, 27XYZAB1234C1Z8, services"}
+            value={bulkText}
+            onChange={e => setBulkText(e.target.value)}
+          />
+          <div style={{ display: "flex", justifyContent: "space-between", gap: "8px", marginTop: "12px", alignItems: "center" }}>
+            <span className="form-hint">{parseBulkRows().length} valid row(s) detected</span>
+            <div style={{ display: "flex", gap: "8px" }}>
+              <button type="button" className="btn" onClick={() => setShowBulk(false)}>Cancel</button>
+              <button className="btn btn-primary" disabled={bulkSaving}>{bulkSaving ? "Importing..." : "Import Clients"}</button>
+            </div>
+          </div>
+        </form>
+      )}
+
+      {recentImported.length > 0 && (
+        <div className="card" style={{ borderColor: "#93c5fd", background: "#eff6ff" }}>
+          <div className="card-title">Imported Clients Ready for WhatsApp Consent</div>
+          <p className="card-desc" style={{ marginBottom: "10px" }}>Open each WhatsApp request, then call the client and guide them to approve consent from the message.</p>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: "8px" }}>
+            {recentImported.map(client => (
+              <div key={clientId(client)} className="action-item">
+                <div className="action-left">
+                  <div className="action-title">{clientName(client)}</div>
+                  <div className="action-details"><span>{String(client.phone || "No phone")}</span><span>{String(client.gstin || "-")}</span></div>
+                </div>
+                <button className="action-cta" onClick={() => requestWhatsAppConsent(client)}>WhatsApp Consent</button>
+              </div>
+            ))}
+          </div>
+        </div>
       )}
 
       <div className="table-card">
@@ -156,6 +294,7 @@ export default function PortfolioPage() {
                 <th>Consent</th>
                 <th>Last Updated</th>
                 <th>Status</th>
+                <th>Action</th>
               </tr>
             </thead>
             <tbody>
@@ -168,9 +307,10 @@ export default function PortfolioPage() {
                     <td>{String(client.industry ?? client.business_type ?? "-")}</td>
                     <td><span className={`metric-value ${scoreClass(score)}`} style={{ fontSize: "14px" }}>{score || "-"}</span></td>
                     <td style={{ fontFamily: "monospace", fontSize: "12px" }}>{String(client.gstin ?? client.gst_number ?? "-")}</td>
-                    <td><span className={`badge ${client.consent_status === "signed" || client.consent_status === "Signed" ? "badge-green" : "badge-yellow"}`}>{String(client.consent_status ?? "Pending")}</span></td>
+                    <td><span className={`badge ${consentSigned(client) ? "badge-green" : "badge-yellow"}`}>{consentSigned(client) ? "Signed" : "Pending"}</span></td>
                     <td style={{ fontSize: "12px", color: "#888" }}>{String(client.updated_at ?? client.last_updated ?? client.created_at ?? "-")}</td>
                     <td><span className={`badge ${status === "Healthy" ? "badge-green" : status === "At Risk" ? "badge-red" : "badge-yellow"}`}>{status}</span></td>
+                    <td>{consentSigned(client) ? <a className="btn" href="/dashboard/reports">Generate</a> : <button className="btn" onClick={() => requestWhatsAppConsent(client)}>WhatsApp Consent</button>}</td>
                   </tr>
                 )
               })}

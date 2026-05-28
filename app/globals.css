@@ -1042,7 +1042,9 @@ html {
 }
 
 .report-client-picker label,
-.gst-period-controls label {
+.gst-period-controls label,
+.gst-auth-controls label,
+.gst-mode-row label {
   display: grid;
   gap: 6px;
   color: #94a3b8;
@@ -1098,6 +1100,107 @@ html {
   grid-template-columns: 120px 120px 150px auto;
   align-items: end;
   gap: 8px;
+}
+
+.gst-auth-controls {
+  display: grid;
+  grid-template-columns: minmax(160px, 1fr) auto minmax(110px, 0.7fr) auto;
+  align-items: end;
+  gap: 8px;
+  min-width: min(610px, 100%);
+}
+
+.gst-return-config {
+  padding: 14px;
+  background: #020617;
+  border: 1px solid #1e293b;
+  border-radius: 8px;
+  margin-bottom: 14px;
+}
+
+.gst-mode-row {
+  display: grid;
+  grid-template-columns: 150px repeat(2, minmax(130px, 1fr));
+  align-items: end;
+  gap: 8px;
+}
+
+.gst-return-checkboxes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.gst-return-checkboxes label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 34px;
+  padding: 7px 10px;
+  color: #cbd5e1;
+  background: #0f172a;
+  border: 1px solid #1e293b;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.gst-fetch-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
+  align-items: end;
+  gap: 8px;
+}
+
+.gst-fetch-summary div {
+  min-height: 58px;
+  padding: 10px;
+  background: #0f172a;
+  border: 1px solid #1e293b;
+  border-radius: 8px;
+}
+
+.gst-fetch-summary span {
+  display: block;
+  color: #94a3b8;
+  font-size: 11px;
+  margin-bottom: 4px;
+}
+
+.gst-fetch-summary strong {
+  display: block;
+  color: #e2e8f0;
+  font-size: 14px;
+}
+
+.gst-period-results {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.gst-period-results div {
+  padding: 9px;
+  background: rgba(6, 95, 70, 0.16);
+  border: 1px solid rgba(52, 211, 153, 0.24);
+  border-radius: 8px;
+}
+
+.gst-period-results strong {
+  display: block;
+  color: #e2e8f0;
+  font-size: 12px;
+}
+
+.gst-period-results span,
+.gst-period-results small {
+  display: block;
+  color: #94a3b8;
+  font-size: 11px;
+  margin-top: 3px;
 }
 
 .report-generate-footer {
@@ -2805,6 +2908,10 @@ tr:hover {
   }
 
   .gst-period-controls,
+  .gst-auth-controls,
+  .gst-mode-row,
+  .gst-fetch-summary,
+  .gst-period-results,
   .report-readiness-grid {
     grid-template-columns: 1fr;
   }

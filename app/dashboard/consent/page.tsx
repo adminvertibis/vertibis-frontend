@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { apiClient, clientName, Client } from "@/lib/api"
+import { apiClient, clientId, clientName, Client } from "@/lib/api"
 
 function normalizeStatus(status: unknown) {
   const value = String(status || "Pending").toLowerCase()
@@ -20,6 +20,7 @@ export default function ConsentPage() {
   const [clients, setClients] = useState<Client[]>([])
   const [filter, setFilter] = useState("All")
   const [sent, setSent] = useState<string[]>([])
+  const [savingId, setSavingId] = useState("")
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
 
@@ -41,6 +42,23 @@ export default function ConsentPage() {
   const signed = rows.filter(row => row.status === "Signed").length
   const pending = rows.filter(row => row.status === "Pending").length
   const expired = rows.filter(row => row.status === "Expired").length
+
+  const sendConsentRequest = async (client: Client) => {
+    const id = clientId(client)
+    if (!id) return
+
+    setSavingId(id)
+    setError("")
+    try {
+      const updated = await apiClient.requestClientConsent(id)
+      setClients(prev => prev.map(item => clientId(item) === id ? { ...item, ...updated.client } : item))
+      if (updated.whatsapp_url) window.open(updated.whatsapp_url, "_blank", "noopener,noreferrer")
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "Unable to create WhatsApp consent request.")
+    } finally {
+      setSavingId("")
+    }
+  }
 
   if (loading) return <div className="card">Loading consent tracker...</div>
   if (error) return <div className="card" style={{ color: "#991b1b", borderColor: "#fecaca", background: "#fee2e2" }}>{error}</div>
@@ -69,11 +87,11 @@ export default function ConsentPage() {
                   <div className="action-title">{clientName(client)}</div>
                   <div className="action-details">
                     <span>Status: {status}</span>
-                    <span>{String(client.email ?? "No email on file")}</span>
+                    <span>{String(client.phone ?? client.email ?? "No contact on file")}</span>
                   </div>
                 </div>
-                <button className="action-cta" onClick={() => setSent(prev => [...prev, clientName(client)])}>
-                  {sent.includes(clientName(client)) ? "Reminder Sent" : "Send Reminder"}
+                <button className="action-cta" disabled={savingId === clientId(client)} onClick={() => sendConsentRequest(client)}>
+                  {savingId === clientId(client) ? "Sending..." : "Send WhatsApp Consent"}
                 </button>
               </div>
             ))}
@@ -104,7 +122,16 @@ export default function ConsentPage() {
                   <td><span className={`badge ${badge(status)}`}>{status}</span></td>
                   <td>{String(client.consent_signed_at ?? "-")}</td>
                   <td>{String(client.consent_expires_at ?? "-")}</td>
-                  <td><button className="btn" onClick={() => setSent(prev => [...prev, clientName(client)])}>{sent.includes(clientName(client)) ? "Sent" : "Send Link"}</button></td>
+                  <td style={{ display: "flex", gap: "8px" }}>
+                    {status === "Signed" ? (
+                      <span style={{ color: "#16a34a", fontSize: "12px", fontWeight: 600 }}>Ready</span>
+                    ) : (
+                      <button className="btn" disabled={savingId === clientId(client)} onClick={() => sendConsentRequest(client)}>
+                        {savingId === clientId(client) ? "Sending..." : "Send WhatsApp"}
+                      </button>
+                    )}
+                    <button className="btn" onClick={() => setSent(prev => [...prev, clientName(client)])}>{sent.includes(clientName(client)) ? "Sent" : "Reminder"}</button>
+                  </td>
                 </tr>
               ))}
             </tbody>
